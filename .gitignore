@@ -173,3 +173,4 @@ pyrightconfig.json
 .index.txt
 *.xml
 .directory
+tmp*
