@@ -613,8 +613,15 @@ class DBCommands:
     
     async def get_worker_by_phone(self, phone, user):
         employer = await DataBase.execute(self.GET_WORKER_BY_PHONE, phone, fetch=True)
-        if len(employer) > 0:
-            message = f'{employer[0]["fullname"]}\n\n{employer[0]["email"]}\n\n'
-            for emp in employer:
-                message += f'{emp["department"]}\n{emp["position"]}\n\n'
-            await bot.send_message(chat_id=user, text=message, parse_mode=ParseMode.HTML)
+        employer_num = 0
+        message  = ""
+        while employer_num < len(employer):
+            if employer[employer_num]["fullname"] != employer[employer_num-1]["fullname"] or employer_num == 0:
+                message += f'{employer[employer_num]["fullname"]}\n\n{employer[employer_num]["email"]}\n\n'\
+                            f'{employer[employer_num]["position"]}\n{employer[employer_num]["department"]}\n\n'
+            else:
+                message += f'{employer[employer_num]["position"]}\n{employer[employer_num]["department"]}\n\n'
+            employer_num += 1          
+        if len(employer) == 0:
+            message = "Данных по этому номеру не обнаружено"
+        await bot.send_message(chat_id=user, text=message, parse_mode=ParseMode.HTML)

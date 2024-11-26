@@ -25,12 +25,13 @@ async def get_info_worker(call: types.CallbackQuery, state: FSMContext):
                                f'нажмите /registration для регистрации и получения доступа к матрице')
 
 @users_router.message(View_Worker.name)
-async def view_worker(message: types.Message):
+async def view_worker(message: types.Message, state: FSMContext):
     user = message.from_user.id
     is_user = await database.check_user(user)
     if is_user:
         role = await database.check_user_role(user)
         result = await database.view_worker(message.text, user, role)
+        await state.clear()
         if result:
             if role == 'admin':
                 await message.answer(
@@ -60,12 +61,13 @@ async def get_info_worker(message: types.Message, state: FSMContext):
                                f'нажмите /registration для регистрации и получения доступа к матрице')
 
 @users_router.message(View_Worker.phone)
-async def view_worker(message: types.Message):
+async def view_phone(message: types.Message, state: FSMContext):
     user = message.from_user.id
     is_user = await database.check_user(user)
     if is_user:
         role = await database.check_user_role(user)
         await database.get_worker_by_phone(message.text, user)
+        await state.clear()
         if role == 'admin':
             await message.answer(
                 text='Поиск по базе данных окончен', reply_markup=admin_keyboard
