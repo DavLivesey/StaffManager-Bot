@@ -23,7 +23,7 @@ class View_Worker(StatesGroup):
     name = State()
     phone = State()
 
-class Ex_Worker(StatesGroup):
+class Record_to_delete(StatesGroup):
     id = State()
     name = State()
     date_expire = State()
@@ -46,3 +46,8 @@ class User_Form(StatesGroup):
     username = State()
     user_id = State()
     role = State()
+
+class Service_record(StatesGroup):
+    name = State()
+    dep = State()
+    phone = State()

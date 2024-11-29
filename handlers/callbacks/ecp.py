@@ -1,17 +1,12 @@
-from datetime import date
 import datetime
 from aiogram import types, Router, F
 from aiogram.fsm.context import FSMContext
-import logging, operator
-from config import ADMIN_CHAT
-from states import Worker, Ex_Worker, Edit_Worker, sertificate
+from states import sertificate
 from aiogram.types.inline_keyboard_button import InlineKeyboardButton
 from aiogram.types.inline_keyboard_markup import InlineKeyboardMarkup
 from keyboards.admins_keys import admin_keyboard, AdminCallback, \
             SertCallback, cancel_keyboard, cancel_button, security_keyboard
 from handlers.main import DBCommands
-from loader import bot
-from aiogram.enums import ParseMode
 from handlers.callbacks.admins import admins_router
 from answers import answer_incorrect_role, answer_none_registration
 

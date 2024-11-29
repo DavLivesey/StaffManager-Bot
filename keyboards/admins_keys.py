@@ -26,12 +26,12 @@ class RecoverCallback(callback_data.CallbackData, prefix='recover'):
 admin_keyboard = InlineKeyboardMarkup(inline_keyboard=
     [
     [  
-        InlineKeyboardButton(text="Создать сотрудника", callback_data=AdminCallback(text='add_worker').pack()),
+        InlineKeyboardButton(text="Создать запись", callback_data=AdminCallback(text='add_sr').pack()),
         InlineKeyboardButton(text="Посмотреть сотрудника", callback_data=UserCallback(text='see_worker').pack())
     ],
     [
         InlineKeyboardButton(text="Редактировать сотрудника", callback_data=AdminCallback(text="edit_worker").pack()),
-        InlineKeyboardButton(text='Сотрудник уволен', callback_data=AdminDeleteCallback(text='expire_worker').pack())
+        InlineKeyboardButton(text='Аннулировать запись', callback_data=AdminDeleteCallback(text='delete_sr').pack())
     ],
     [
         InlineKeyboardButton(text='Посмотреть кончающиеся сертификаты', callback_data=AdminCallback(text='end_sert').pack())

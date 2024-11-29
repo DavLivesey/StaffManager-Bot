@@ -1,16 +1,14 @@
 from aiogram import types, Router, F
 from aiogram.fsm.context import FSMContext
 import logging
-import datetime as dt
 from config import ADMIN_CHAT
-from states import Worker, Ex_Worker, Workplace
+from states import Worker, Record_to_delete, Workplace, Service_record
 from aiogram.types.inline_keyboard_button import InlineKeyboardButton
 from aiogram.types.inline_keyboard_markup import InlineKeyboardMarkup
 from keyboards.admins_keys import admin_keyboard, AdminCallback, \
         AdminDeleteCallback, edit_keyboard, cancel_keyboard, \
             cancel_button, one_plus_keuboard, security_keyboard, \
-            edit_dep_keyboard, edit_mailbox, edit_phone, \
-            recover_worker, RecoverCallback
+            edit_dep_keyboard, edit_mailbox, edit_phone
 from keyboards.users_keys import user_keyboard
 from handlers.main import DBCommands
 from loader import bot
@@ -49,21 +47,22 @@ async def cancel_handler(call: types.CallbackQuery, state: FSMContext):
     is_user = await database.check_user(user.id)
     if is_user:
         role = await database.check_user_role(user.id)
+        text='Данные внесены, дальнейшая работа над пользователем остановлена'
         if role == 'admin':
             await call.message.answer(
-                text='Данные внесены, дальнейшая работа над пользователем остановлена', reply_markup=admin_keyboard)
+                text=text, reply_markup=admin_keyboard)
         elif role == 'one_s':
             await call.message.answer(
-                text='Данные внесены, дальнейшая работа над пользователем остановлена', reply_markup=one_plus_keuboard)
+                text=text, reply_markup=one_plus_keuboard)
         elif role == 'security':
             await call.message.answer(
-                text='Данные внесены, дальнейшая работа над пользователем остановлена', reply_markup=security_keyboard)
+                text=text, reply_markup=security_keyboard)
         else:
             await call.message.answer(
-                text='Данные внесены, дальнейшая работа над пользователем остановлена', reply_markup=user_keyboard)
+                text=text, reply_markup=user_keyboard)
     
 
-@admins_router.callback_query(AdminCallback.filter(F.text == "add_worker"))
+@admins_router.callback_query(AdminCallback.filter(F.text == "add_sr"))
 async def create_new_worker(call: types.CallbackQuery, state: FSMContext):
     await state.clear()
     user = call.message.chat
@@ -71,14 +70,48 @@ async def create_new_worker(call: types.CallbackQuery, state: FSMContext):
     if is_user:
         role = await database.check_user_role(user.id)
         if role == 'admin':
-            await state.set_state(Worker.name)
-            await call.message.answer(text="Введите ФИО пользователя",
+            await state.set_state(Service_record.name)
+            await call.message.answer(text="Введите название",
                                  reply_markup=types.ReplyKeyboardRemove()
                                  )
         else:
             await answer_incorrect_role(user.id)
     else:
         await answer_none_registration(user.id)
+
+@admins_router.message(Service_record.name)
+async def add_info_sys(message: types.Message, state: FSMContext):
+    id = await database.add_new_sr(message.text, message.from_user.id)
+    await state.update_data(id=id)
+    autor = message.from_user
+    await bot.send_message(chat_id=ADMIN_CHAT, text=f"Пользователь {autor.first_name} "\
+                            f"{autor.last_name} под ником @{autor.username} создал служебную запись {message.text}",
+                              parse_mode=ParseMode.HTML)
+    await state.set_state(Service_record.dep)
+    await message.answer(text="К какому подразделению прикрепить?",
+                             reply_markup=types.ReplyKeyboardRemove()
+                             )
+
+@admins_router.message(Service_record.dep)
+async def add_info_sys(message: types.Message, state: FSMContext):
+    dep_id = await database.get_dep_id(message.text)
+    if dep_id != False:
+        await state.update_data(dep_id=dep_id)
+        await state.set_state(Service_record.phone)
+        await message.answer(text="Какой номер телефона?",
+                             reply_markup=types.ReplyKeyboardRemove()
+                             )
+    else:
+        await message.answer(text="Такого подразделения не найдено, повторите ввод, либо нажмите отмену",
+                         reply_markup=cancel_keyboard)
+
+@admins_router.message(Service_record.phone)
+async def add_info_sys(message: types.Message, state: FSMContext):
+    phone_id = await database.get_phone_id(message.text)
+    data = await state.get_data()
+    await database.add_new_sr_deps(data["id"], data["dep_id"], phone_id)
+    await message.answer(
+                text="Запись и ее связи созданы", reply_markup=admin_keyboard)
 
 @admins_router.callback_query(AdminCallback.filter(F.text == "edit_fio"))
 async def edit_fio(call: types.CallbackQuery, state: FSMContext):
@@ -106,88 +139,17 @@ async def update_fio(message: types.Message, state: FSMContext):
     await message.answer(
                 text=f'ФИО изменено с {old_fio} на {message.text}', reply_markup=admin_keyboard)
 
-@admins_router.message(Worker.name)
-async def add_info_sys(message: types.Message, state: FSMContext):
-    user = message.from_user.id
-    role = await database.check_user_role(user)
-    adding = await database.add_new_worker(message.text, message.from_user.id, role)
-    person_data = await database.check_worker(message.text, user)
-    await state.update_data(id=person_data[0])
-    if adding==True:
-        autor = message.from_user
-        await bot.send_message(chat_id=ADMIN_CHAT, text=f"Пользователь {autor.first_name} "\
-                                f"{autor.last_name} под ником @{autor.username} создал запись о сотруднике {message.text}",
-                                  parse_mode=ParseMode.HTML)
-        items_list = []
-        calls_list = []
-        for acc in person_data[1::]:
-            if acc == 'Да':
-                items_list.append(items['yes'])
-                calls_list.append(calls['rm'])
-            else:
-                items_list.append(items['no'])
-                calls_list.append(calls['plus'])
-        await message.answer(
-            text='Выберите из списка',
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=
-                              [
-                                  [
-                                  InlineKeyboardButton(text=f"{items_list[0]} Аптека",callback_data=AdminCallback(text=f"{calls_list[0]}apteka").pack()),
-                                  InlineKeyboardButton(text=f"{items_list[1]}Кадры",callback_data=AdminCallback(text=f"{calls_list[1]}zkgu").pack()),
-                                  InlineKeyboardButton(text=f"{items_list[2]}БГУ 1.0",callback_data=AdminCallback(text=f"{calls_list[2]}bgu1").pack()),
-                                  InlineKeyboardButton(text=f"{items_list[3]}БГУ 2.0",callback_data=AdminCallback(text=f"{calls_list[3]}bgu2").pack()),
-                                  ],
-                                  [
-                                  InlineKeyboardButton(text=f"{items_list[4]}Диетпитание",callback_data=AdminCallback(text=f"{calls_list[4]}dieta").pack()),
-                                  InlineKeyboardButton(text=f"{items_list[5]}МИС",callback_data=AdminCallback(text=f"{calls_list[5]}mis").pack()),
-                                  InlineKeyboardButton(text=f"{items_list[6]}ТИС",callback_data=AdminCallback(text=f"{calls_list[6]}tis").pack()),
-                                  InlineKeyboardButton(text=f"{items_list[7]}СЭД",callback_data=AdminCallback(text=f"{calls_list[7]}sed").pack()),
-                                  ],
-                                  [
-                                  InlineKeyboardButton(text="Готово",callback_data=AdminCallback(text="complete").pack()),
-                                  InlineKeyboardButton(text="В начало",callback_data=AdminCallback(text="cancel").pack())
-                                  ]
-                              ]
-                              )
-        )
-    else:
-        await message.answer(
-        text=f'Вы хотите восстановить сотрудника {person_data[1]}?', reply_markup=recover_worker)
 
-@admins_router.callback_query(AdminCallback.filter(F.text == "recover"))
-async def get_list_positions(call: types.CallbackQuery, state: FSMContext):
-    data = await state.get_data()
-    positions = await database.get_worker_positions(data['id'])
-    buttons = []
-    for position in positions:
-                buttons.append(InlineKeyboardButton(text=f"{position[4]}",callback_data=RecoverCallback(text=f"{position[4]}").pack()))
-                await call.message.answer(text=f'ID = {position[4]}\n{position[1]}\n{position[2]}')
-    await state.set_state(Workplace.id)
-    await call.message.answer(
-                text='Нажмите ID восстанавливаемого места',
-                reply_markup=InlineKeyboardMarkup(inline_keyboard=
-                                                                   [
-                                                                       buttons
-                                                                   ])
-                                                                   )
-
-@admins_router.callback_query(Workplace.id)
-async def recover_workplace(call: types.CallbackQuery):
-    workplace_id = call.data[8::]
-    await database.recover_workplace(int(workplace_id))
-    await call.message.answer(text="Сотрудник восстановлен",
-                         reply_markup=admin_keyboard)
-
-@admins_del_router.callback_query(AdminDeleteCallback.filter(F.text == "expire_worker"))
-async def check_worker_name(call: types.CallbackQuery, state: FSMContext):
+@admins_del_router.callback_query(AdminDeleteCallback.filter(F.text == "delete_sr"))
+async def check_sr_exists(call: types.CallbackQuery, state: FSMContext):
     await state.clear()
     user = call.message.chat
     is_user = await database.check_user(user.id)
     if is_user:
         role = await database.check_user_role(user.id)
         if role == 'admin':
-            await state.set_state(Ex_Worker.name)
-            await call.message.answer(text="Введите полностью или частично ФИО пользователя или нажмите отмену",
+            await state.set_state(Record_to_delete.name)
+            await call.message.answer(text="Введите полностью или частично удаляемую запись или нажмите отмену",
                                  reply_markup=cancel_keyboard)
         else:
             await answer_incorrect_role(user.id)
@@ -195,19 +157,19 @@ async def check_worker_name(call: types.CallbackQuery, state: FSMContext):
         await answer_none_registration(user.id)
     
 
-@admins_del_router.message(Ex_Worker.name)
+@admins_del_router.message(Record_to_delete.name)
 async def get_id_for_names(message: types.Message, state: FSMContext):
     chat_id = message.from_user.id
     buttons = []
     role = await database.check_user_role(chat_id)
-    bool_worker = await database.view_worker_with_id(message.text, chat_id, role)
+    list_sr= await database.view_sr(message.text, chat_id)
     if role == 'admin':
-        if bool_worker != False:
-            for person in bool_worker:
-                buttons.append(InlineKeyboardButton(text=f"{person}",callback_data=AdminCallback(text=f"{person}").pack()))
-            await state.set_state(Ex_Worker.id)
+        if list_sr != False:
+            for sr_id in list_sr:
+                buttons.append(InlineKeyboardButton(text=f"{sr_id}",callback_data=AdminCallback(text=f"{sr_id}").pack()))
+            await state.set_state(Record_to_delete.id)
             await message.answer(
-                text='Нажмите ID выбранного пользователя',
+                text='Нажмите ID выбранной записи',
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                                                                        buttons,
                                                                    [
@@ -216,29 +178,17 @@ async def get_id_for_names(message: types.Message, state: FSMContext):
                                                                    )
                                                                    )
         else:
-            await message.answer(text="Такого пользователя не найдено, повторите ввод, либо нажмите отмену",
+            await message.answer(text="Такой записи не найдено, повторите ввод, либо нажмите отмену",
                          reply_markup=cancel_keyboard)
     else:
             await answer_incorrect_role(chat_id)
 
-@admins_del_router.callback_query(Ex_Worker.id)
+@admins_del_router.callback_query(Record_to_delete.id)
 async def get_id_for_names(call: types.CallbackQuery, state: FSMContext):
-    await state.update_data(id=call.data[6::])
-    await state.set_state(Ex_Worker.date_expire)
-    await call.message.answer(text='Введите дату увольнения', reply_markup=cancel_keyboard)
-
-@admins_del_router.message(Ex_Worker.date_expire)
-async def get_data_exworker(message: types.Message, state: FSMContext):
-    data = await state.get_data()
-    date_expire = dt.datetime.strptime(message.text, '%d%m%Y')
-    await database.view_worker_for_edition(data['id'])
-    result = await database.expire_worker(data['id'], date_expire)
-    if result ==True:
-        await database.get_worker_card(int(data['id']), message.chat)
-        await message.answer(text='✅ Сотрудник уволен', reply_markup=admin_keyboard)
-        await state.clear()
-    else:
-        await message.answer(text='Что-то пошло не так, попробуйте ещё раз', reply_markup=admin_keyboard)
+    id=call.data.replace("admin:", "")  
+    await database.deactivate_service_record(int(id))
+    await call.message.answer(text='✅ Запись аннулирована', reply_markup=admin_keyboard)
+    await state.clear()
 
 @admins_router.callback_query(AdminCallback.filter(F.text == 'edit_dep'))
 async def choise_dep_edit(call: types.CallbackQuery):

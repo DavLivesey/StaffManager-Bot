@@ -21,9 +21,17 @@ class DBCommands:
     ADD_MAILBOX_OLD = 'INSERT INTO workmails (worker_id, mail_id) VALUES ((select id from workers w where w.fullname=$1), '\
                         '(select id FROM mailbox m WHERE m.mailbox_name=$2))'
     #Блок изменения информации о работниках
-    ADD_NEW_WORKER = 'INSERT INTO workers (fullname) VALUES ($1)'
-    GET_WORKER_ID = 'SELECT id FROM workers w WHERE w.fullname=$1'    
-    DELETE_WORKER = 'DELETE FROM workers WHERE id=$1'
+    ADD_NEW_SR = "INSERT INTO service_records (name_sr) VALUES ($1)"
+    CHECK_SR = "SELECT EXISTS (SELECT * FROM service_records WHERE name_sr=$1)"
+    GET_SR_ID = "SELECT id FROM service_records WHERE name_sr=$1"
+    INSERT_SR_DATA = "INSERT INTO sr_deps (sr_id, dep_id, phone_id) VALUES ($1, $2, $3)"
+    CHECK_SR_DATA = "SELECT sd.id, sr.name_sr, d.dep_name, p.phone_number FROM service_records sr "\
+                        "JOIN sr_deps sd ON sr.id = sd.sr_id "\
+                        "JOIN departments d ON sd.dep_id = d.id "\
+                        "JOIN phones p ON sd.phone_id = p.id "\
+                        "WHERE name_sr LIKE $1"
+    DEACTIVATE_SR = 'UPDATE sr_deps set deactivated=True, deactivate_date=$2 '\
+                     'WHERE id=$1'
     VIEW_WORKER_FOR_ADDING = 'SELECT * FROM workers w WHERE w.fullname=$1'
     VIEW_WORKER = "SELECT w.id, w.fullname, coalesce(w.email, '') as email, coalesce(w.ad, '') as ad, "\
                     "coalesce (string_agg(distinct ins.name_is, ','), '') name_is, snils FROM workers w "\
@@ -52,12 +60,11 @@ class DBCommands:
                             "JOIN positions p ON wp.pos_id =p.id "\
                             "JOIN connections c ON w.id = c.worker_id "\
                             "JOIN phones p2 ON c.phone_id =p2.id "\
-                            "WHERE p2.phone_number =$1 ORDER BY priority"
+                            "WHERE p2.phone_number =$1 and wp.expired=false ORDER BY priority"
     RECOVER_WORKPLACE = 'UPDATE workplaces wp SET expired=False WHERE wp.id=$1'  
-    CHECK_WORKER = 'SELECT EXISTS (SELECT * FROM workers w WHERE w.fullname=$1)'
     FIND_WORKER = 'SELECT fullname FROM workers WHERE id = $1'
     EDIT_WORKER_FIO = 'UPDATE workers w SET "fullname"=$2 WHERE id=$1'
-    EXPIRE_WORKER = 'UPDATE workplaces wp set expired=True, date_expire=$2 '\
+    DELETE_SR = 'UPDATE workplaces wp set expired=True, date_expire=$2 '\
                      'WHERE wp.worker_id=$1'
     ADD_IS_ACCESS = 'INSERT INTO access_info_sys (worker_id, is_id) '\
                     'VALUES ($1, (SELECT id FROM info_sys WHERE name_is=$2))'
@@ -74,6 +81,7 @@ class DBCommands:
                   'JOIN workers w ON c.worker_id = w.id '\
                   'JOIN phones p ON c.phone_id =p.id '\
                   'WHERE w.snils = $1'
+    GET_PHONE_ID = "SELECT id FROM phones WHERE phone_number=$1"
     CHECK_PHONE = 'SELECT EXISTS (SELECT p.phone_number FROM connections c '\
                   'JOIN workers w ON c.worker_id = w.id '\
                   'JOIN phones p ON c.phone_id =p.id '\
@@ -110,6 +118,7 @@ class DBCommands:
                      'wp.pos_id=(SELECT id FROM positions p WHERE p.pos_name=$2) and '\
                      'wp.dep_id=(SELECT id FROM departments d WHERE d.dep_name=$3)'
     ADD_NEW_DEP = 'INSERT INTO departments (dep_name) VALUES ($1)'
+    GET_ID_DEP = "SELECT id FROM departments WHERE dep_name = $1"
     CHECK_IS_DEP = 'SELECT EXISTS (SELECT * FROM departments WHERE dep_name LIKE $1)'
     
     #Блок работы с сертификатами
@@ -257,19 +266,31 @@ class DBCommands:
             message = f'{person[1]}\n{result_positions}\n{result_contacts}\n{result_phones}'
         return message
 
-    async def add_new_worker(self, fullname, user_id, role):
-        #Создание записи о работнике
-        arg = fullname
-        command_1 = self.CHECK_WORKER
-        command_2 = self.ADD_NEW_WORKER
-        worker_boolean = await DataBase.execute(command_1, arg, fetchval=True)
-        if worker_boolean:
-            await bot.send_message(chat_id=user_id, text='Такой сотрудник числится в базе')
-            await self.view_ex_worker(fullname, user_id, role)
-            return False
+    async def add_new_sr(self, name, user_id):
+        #Создание служебной записи
+        sr_exists = await DataBase.execute(self.CHECK_SR, name, fetchval=True)
+        if not sr_exists:
+            await DataBase.execute(self.ADD_NEW_SR, name, execute=True)
+        id = await DataBase.execute(self.GET_SR_ID, name, fetchval=True)
+        return id
+
+    async def view_sr(self, name, user):
+        arg = f"%{name}%"
+        sr_data = await DataBase.execute(self.CHECK_SR_DATA, arg, fetch=True)
+        sr_id_list = []
+        if len(sr_data) > 0:
+            for sr in sr_data:
+                await bot.send_message(chat_id=user, text=f'ID = {sr["id"]}\n\n{sr["name_sr"]}\n'\
+                                                            f'{sr["dep_name"]}\n{sr["phone_number"]}')
+                sr_id_list.append(sr["id"])
+            return sr_id_list
         else:
-            await DataBase.execute(command_2, arg, execute=True)
-            return True
+            return False
+    
+    async def add_new_sr_deps(self, sr_id, dep_id, phone_id):
+        args = (sr_id, dep_id, phone_id)
+        await DataBase.execute(self.INSERT_SR_DATA, *args, execute=True)
+        
 
     async def check_worker(self, fullname, user):
         #Проверка наличия записи о сотруднике по ФИО
@@ -438,6 +459,12 @@ class DBCommands:
         except ValueError:
             return False
 
+    async def get_phone_id(self, phone):
+        phone_id = await DataBase.execute(self.GET_PHONE_ID, phone, fetchval=True)
+        if phone_id == None:
+            await DataBase.execute(self.ADD_NEW_PHONE, phone, fetch=True)            
+        phone_id = await DataBase.execute(self.GET_PHONE_ID, phone, fetchval=True)
+        return phone_id
     
     async def remove_telephone(self, worker_id, telephone):
         command = self.REMOVE_PHONE
@@ -466,17 +493,11 @@ class DBCommands:
         args = (int(worker_id), mailbox)
         await DataBase.execute(command, *args, execute=True)
     
-    async def expire_worker(self, worker_id, date_expire):
-        command = self.EXPIRE_WORKER
-        args = (int(worker_id), date_expire)
+    async def deactivate_service_record(self, sd_id):
+        today = (dt.datetime.now()).date()
+        args = (sd_id, today)
+        command = self.DEACTIVATE_SR
         await DataBase.execute(command, *args, execute=True)
-        return True
-
-    async def del_worker(self, id):
-        arg = int(id)
-        command = self.DELETE_WORKER
-        await DataBase.execute(command, arg, execute=True)
-        return True
     
     async def check_position(self, pos_name):
         arg = pos_name
@@ -533,7 +554,14 @@ class DBCommands:
             return True
         else:
             return False
-        
+    
+    async def get_dep_id(self, dep_name):
+        dep_id = await DataBase.execute(self.GET_ID_DEP, dep_name, fetchval=True)
+        if dep_id != None:
+            return dep_id
+        else:
+            return False
+    
     async def add_new_pos(self, pos_name):
         arg = pos_name
         command = self.ADD_NEW_POSITION
