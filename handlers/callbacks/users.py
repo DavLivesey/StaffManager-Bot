@@ -12,6 +12,41 @@ database = DBCommands()
 
 users_router = Router(name=__name__)
 
+switch_dict = {
+    "q": "й",
+    "w": "ц",
+    "e": "у",
+    "r": "к",
+    "t": "е",
+    "y": "н",
+    "u": "г",
+    "i": "ш",
+    "o": "щ",
+    "p": "з",
+    "[": "х",
+    "]": "ъ",
+    "a": "ф",
+    "s": "ы",
+    "d": "в",
+    "f": "а",
+    "g": "п",
+    "h": "р",
+    "j": "о",
+    "k": "л",
+    "l": "д",
+    ";": "ж",
+    "'": "э",
+    "z": "я",
+    "x": "ч",
+    "c": "с",
+    "v": "м",
+    "b": "и",
+    "n": "т",
+    "m": "ь",
+    ",": "б",
+    ".": "ю"
+}
+
 @users_router.callback_query(UserCallback.filter(F.text == "see_worker"))
 async def get_info_worker(call: types.CallbackQuery, state: FSMContext):
     user = call.message.chat
@@ -27,12 +62,13 @@ async def get_info_worker(call: types.CallbackQuery, state: FSMContext):
 @users_router.message(View_Worker.name)
 async def view_worker(message: types.Message, state: FSMContext):
     user = message.from_user.id
+    fullname = message.text
     is_user = await database.check_user(user)
     if is_user:
         role = await database.check_user_role(user)
-        result = await database.view_worker(message.text, user, role)
-        await state.clear()
+        result = await database.view_worker(fullname.title(), user, role)
         if result:
+            await state.clear()
             if role == 'admin':
                 await message.answer(
                     text='Поиск по базе данных окончен', reply_markup=admin_keyboard

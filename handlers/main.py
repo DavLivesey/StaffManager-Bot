@@ -14,6 +14,41 @@ items = {
     'baby': "🤱"
 }
 
+switch_dict = {
+    "q": "й",
+    "w": "ц",
+    "e": "у",
+    "r": "к",
+    "t": "е",
+    "y": "н",
+    "u": "г",
+    "i": "ш",
+    "o": "щ",
+    "p": "з",
+    "[": "х",
+    "]": "ъ",
+    "a": "ф",
+    "s": "ы",
+    "d": "в",
+    "f": "а",
+    "g": "п",
+    "h": "р",
+    "j": "о",
+    "k": "л",
+    "l": "д",
+    ";": "ж",
+    "'": "э",
+    "z": "я",
+    "x": "ч",
+    "c": "с",
+    "v": "м",
+    "b": "и",
+    "n": "т",
+    "m": "ь",
+    ",": "б",
+    ".": "ю"
+    }
+
 class DBCommands:
     #Блок забора информации из старой версии базы в новую
     GET_ALL_WORKERS = 'SELECT fullname FROM workers'
@@ -34,9 +69,11 @@ class DBCommands:
                      'WHERE id=$1'
     VIEW_WORKER_FOR_ADDING = 'SELECT * FROM workers w WHERE w.fullname=$1'
     VIEW_WORKER = "SELECT w.id, w.fullname, coalesce(w.email, '') as email, coalesce(w.ad, '') as ad, "\
-                    "coalesce (string_agg(distinct ins.name_is, ','), '') name_is, snils FROM workers w "\
+                    "coalesce (string_agg(distinct ins.name_is, ','), '') name_is, snils, "\
+                    "coalesce(w.computer, '') as computer, coalesce(oldn.name, '') as old_name FROM workers w "\
                     "LEFT JOIN access_info_sys ais ON w.id = ais.worker_id "\
-                    "LEFT JOIN info_sys ins ON ais.is_id =ins.id WHERE w.fullname LIKE $1 group by w.id"
+                    "LEFT JOIN old_names oldn ON w.id=oldn.worker_id "\
+                    "LEFT JOIN info_sys ins ON ais.is_id =ins.id WHERE w.fullname LIKE $1 OR oldn.name LIKE $1 group by w.id, old_name"
     CHANGE_FIO_CHECK = "SELECT fullname FROM workers WHERE id = (SELECT worker_id FROM old_names WHERE name LIKE $1)"
     VIEW_WORKER_ON_ID = "SELECT w.fullname, coalesce(w.email, '') as email, coalesce(w.ad, '') as ad, "\
                         "coalesce (string_agg(distinct ins.name_is, ','), '') name_is FROM workers w "\
@@ -93,6 +130,7 @@ class DBCommands:
                         'c.phone_id=(SELECT id FROM phones p WHERE p.phone_number=$2)'
     ADD_MAILBOX = 'INSERT INTO workmails (worker_id, mail_id) '\
                 'VALUES ($1, (select id FROM mailbox m WHERE m.mailbox_name=$2))'
+    NEW_MAILBOX = "INSERT INTO mailbox (mailbox_name) VALUES ($1)"
     GET_MAILBOX = 'SELECT m.mailbox_name FROM workmails wm '\
                   'JOIN workers w ON wm.worker_id = w.id '\
                   'JOIN mailbox m ON wm.mail_id =m.id '\
@@ -136,6 +174,7 @@ class DBCommands:
     BAN_USER = 'UPDATE users u SET "ban"=true where u.user_id=$1'
     UNBAN_USER = 'UPDATE users u SET "ban"=false where u.user_id=$1'
     CHECK_USER_BAN = 'SELECT ban from users u WHERE u.user_id=$1'
+    
     
     async def get_all_workers(self):
         workers_list = await DataBase.execute(self.GET_ALL_WORKERS, fetch=True)
@@ -256,11 +295,11 @@ class DBCommands:
                 result_positions += f'{pos["dep_name"]}\n<i>{pos["pos_name"]}</i>\nТрудоустройство: {date_start}\n{employment}\n\n'
             items_index +=1
         if role in full_roles:
-            message = f'{person[1]}\n{result_positions}\n{result_contacts}\n{result_phones}\n{result_mailboxes}\n'\
+            message = f'{person[1]}\n\nКомпьютер: {person["computer"]}\n\n{result_positions}\n{result_contacts}\n{result_phones}\n{result_mailboxes}\n'\
                                             f'{result_sec}\n\n<b>Доступы:</b>\n{list_person}\n\n' \
                                            f'Сертификаты:\n{list_sert}'
         elif role =='one_s':
-            message = f'{person[1]}\n{result_positions}\n{result_contacts}\n{result_phones}\n{result_sec}\n\n<b>Доступы:</b>\n' \
+            message = f'{person[1]}\n\nКомпьютер: {person["computer"]}\n\n{result_positions}\n{result_contacts}\n{result_phones}\n{result_sec}\n\n<b>Доступы:</b>\n' \
                                              f'{list_person}\n\n'
         else:
             message = f'{person[1]}\n{result_positions}\n{result_contacts}\n{result_phones}'
@@ -309,8 +348,21 @@ class DBCommands:
         view_command = self.VIEW_WORKER
         position_command = self.VIEW_WORKER_POSITIONS
         worker = await DataBase.execute(view_command, arg, fetch=True)
+        if len(worker) == 0:
+            arg = f"%{fullname.lower()}%"
+            worker = await DataBase.execute(view_command, arg, fetch=True)
+            if len(worker) == 0:
+                try:
+                    switched_name = ''
+                    for letter in fullname:
+                            switched_name += switch_dict[letter.lower()]
+                    arg = f"%{switched_name.title()}%"
+                    worker = await DataBase.execute(view_command, arg, fetch=True)
+                except KeyError as mistake:
+                        print(mistake)
         if len(worker) > 0:         
             for work in worker:
+                print(worker)
                 position = await DataBase.execute(position_command, work["snils"], fetch=True)
                 list_of_positions = []
                 items_list = []
@@ -484,8 +536,10 @@ class DBCommands:
         args = (int(worker_id), mailbox)
         check_arg = (mailbox)
         mail_exist = await DataBase.execute(check_command, check_arg, fetchval=True)
-        if mail_exist:
-            await DataBase.execute(command, *args, execute=True)
+        if not mail_exist:
+            await DataBase.execute(self.NEW_MAILBOX, mailbox, execute=True)
+        await DataBase.execute(command, *args, execute=True)
+
 
     
     async def remove_mailbox(self, worker_id, mailbox):

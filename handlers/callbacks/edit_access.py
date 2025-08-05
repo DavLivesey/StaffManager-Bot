@@ -313,13 +313,14 @@ async def one_plus_actions(list_values, chat):
     for key in sys_dict.keys():
         sys_keyboard.append(InlineKeyboardButton(text=f"{sys_dict[key][1]}{key}",
                                                  callback_data=AdminCallback(text=f"{sys_dict[key][2]}{sys_dict[key][0]}").pack()),)
+    print(len(sys_keyboard))
     await bot.send_message(chat_id=chat,
         text='Выберите из списка',
         reply_markup=InlineKeyboardMarkup(inline_keyboard=
                           [
                             sys_keyboard[0:2],
                             sys_keyboard[2:4],
-                            sys_keyboard[4::]
+                            sys_keyboard[4::],
                             [
                             InlineKeyboardButton(text="Готово",callback_data=AdminCallback(text="complete").pack()),
                             InlineKeyboardButton(text="Вернуться в начало",callback_data=AdminCallback(text="cancel").pack())
