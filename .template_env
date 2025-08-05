@@ -1,0 +1,7 @@
+BOT_TOKEN = BOT_TOKEN #telegram bot's token
+ADMIN_CHAT = TG_ID_CHAT #ID of admin chat in tg
+HOST = IP_HOST #IP address of your DB
+PG_USER = PG_USER  #your DB user
+PG_PSWD = PG_PSWD #it's password
+BASE_NAME = BASE_NAME #your DB name
+
