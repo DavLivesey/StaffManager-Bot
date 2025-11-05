@@ -50,130 +50,7 @@ switch_dict = {
     }
 
 class DBCommands:
-    #Блок забора информации из старой версии базы в новую
-    GET_ALL_WORKERS = 'SELECT fullname FROM workers'
-    CHECK_OLD_MAILBOXES = 'SELECT mailbox FROM workers w WHERE w.fullname = $1'
-    ADD_MAILBOX_OLD = 'INSERT INTO workmails (worker_id, mail_id) VALUES ((select id from workers w where w.fullname=$1), '\
-                        '(select id FROM mailbox m WHERE m.mailbox_name=$2))'
-    #Блок изменения информации о работниках
-    ADD_NEW_SR = "INSERT INTO service_records (name_sr) VALUES ($1)"
-    CHECK_SR = "SELECT EXISTS (SELECT * FROM service_records WHERE name_sr=$1)"
-    GET_SR_ID = "SELECT id FROM service_records WHERE name_sr=$1"
-    INSERT_SR_DATA = "INSERT INTO sr_deps (sr_id, dep_id, phone_id) VALUES ($1, $2, $3)"
-    CHECK_SR_DATA = "SELECT sd.id, sr.name_sr, d.dep_name, p.phone_number FROM service_records sr "\
-                        "JOIN sr_deps sd ON sr.id = sd.sr_id "\
-                        "JOIN departments d ON sd.dep_id = d.id "\
-                        "JOIN phones p ON sd.phone_id = p.id "\
-                        "WHERE name_sr LIKE $1"
-    DEACTIVATE_SR = 'UPDATE sr_deps set deactivated=True, deactivate_date=$2 '\
-                     'WHERE id=$1'
-    VIEW_WORKER_FOR_ADDING = 'SELECT * FROM workers w WHERE w.fullname=$1'
-    VIEW_WORKER = "SELECT w.id, w.fullname, coalesce(w.email, '') as email, coalesce(w.ad, '') as ad, "\
-                    "coalesce (string_agg(distinct ins.name_is, ','), '') name_is, snils, "\
-                    "coalesce(w.computer, '') as computer, coalesce(oldn.name, '') as old_name FROM workers w "\
-                    "LEFT JOIN access_info_sys ais ON w.id = ais.worker_id "\
-                    "LEFT JOIN old_names oldn ON w.id=oldn.worker_id "\
-                    "LEFT JOIN info_sys ins ON ais.is_id =ins.id WHERE w.fullname LIKE $1 OR oldn.name LIKE $1 group by w.id, old_name"
-    CHANGE_FIO_CHECK = "SELECT fullname FROM workers WHERE id = (SELECT worker_id FROM old_names WHERE name LIKE $1)"
-    VIEW_WORKER_ON_ID = "SELECT w.fullname, coalesce(w.email, '') as email, coalesce(w.ad, '') as ad, "\
-                        "coalesce (string_agg(distinct ins.name_is, ','), '') name_is FROM workers w "\
-                        "LEFT JOIN access_info_sys ais ON ais.worker_id = w.id  "\
-                        "LEFT JOIN info_sys ins ON ins.id = ais.is_id  "\
-                        "WHERE w.id=$1 group by w.id"
-    VIEW_WORKER_POSITIONS = 'SELECT w.fullname, d.dep_name, p.pos_name, wp.date_start, wp.employment, '\
-                            'wp.expired, wp.date_expire, wp.date_blocking, p.priority, wp.dekret FROM workplaces wp ' \
-                            'JOIN workers w ON wp.worker_id = w.id ' \
-                            'JOIN departments d ON wp.dep_id =d.id ' \
-                            'JOIN positions p ON wp.pos_id =p.id ' \
-                            'WHERE w.snils = $1 ORDER BY wp.expired, p.priority'
-    VIEW_WORKER_POSITIONS_ID = 'SELECT w.fullname, d.dep_name, p.pos_name, wp.date_start, wp.id, p.priority FROM workplaces wp ' \
-                            'JOIN workers w ON wp.worker_id = w.id ' \
-                            'JOIN departments d ON wp.dep_id =d.id ' \
-                            'JOIN positions p ON wp.pos_id =p.id ' \
-                            'WHERE w.id = $1 ORDER BY wp.expired, p.priority'
-    GET_WORKER_BY_PHONE = "select w.fullname, w.email, d.dep_name as department, p.pos_name as position from workers w "\
-                            "JOIN workplaces wp ON w.id =wp.worker_id "\
-                            "JOIN departments d ON wp.dep_id =d.id "\
-                            "JOIN positions p ON wp.pos_id =p.id "\
-                            "JOIN connections c ON w.id = c.worker_id "\
-                            "JOIN phones p2 ON c.phone_id =p2.id "\
-                            "WHERE p2.phone_number =$1 and wp.expired=false ORDER BY priority"
-    RECOVER_WORKPLACE = 'UPDATE workplaces wp SET expired=False WHERE wp.id=$1'  
-    FIND_WORKER = 'SELECT fullname FROM workers WHERE id = $1'
-    EDIT_WORKER_FIO = 'UPDATE workers w SET "fullname"=$2 WHERE id=$1'
-    DELETE_SR = 'UPDATE workplaces wp set expired=True, date_expire=$2 '\
-                     'WHERE wp.worker_id=$1'
-    ADD_IS_ACCESS = 'INSERT INTO access_info_sys (worker_id, is_id) '\
-                    'VALUES ($1, (SELECT id FROM info_sys WHERE name_is=$2))'
-    CHECK_IS_ACCESS = "SELECT EXISTS (SELECT * FROM access_info_sys "\
-                        "WHERE worker_id = $1 AND is_id=(SELECT id FROM info_sys WHERE name_is=$2))"
-    DELETE_IS_ACCESS = 'DELETE FROM access_info_sys WHERE worker_id=$1 '\
-                    'AND is_id=(SELECT id FROM info_sys WHERE name_is=$2)'
-    EDIT_EMAIL = 'UPDATE workers SET EMAIL=$2 where id=$1'
-    ADD_AD = 'UPDATE workers SET "ad"=$2 WHERE id=$1'
-    ADD_NEW_PHONE = 'INSERT INTO phones (phone_number) VALUES ($1)'
-    ADD_PHONE = 'INSERT INTO connections (worker_id, phone_id) '\
-                'VALUES ($1, (select id FROM phones WHERE phones.phone_number=$2))'
-    GET_PHONE = 'SELECT p.phone_number FROM connections c '\
-                  'JOIN workers w ON c.worker_id = w.id '\
-                  'JOIN phones p ON c.phone_id =p.id '\
-                  'WHERE w.snils = $1'
-    GET_PHONE_ID = "SELECT id FROM phones WHERE phone_number=$1"
-    CHECK_PHONE = 'SELECT EXISTS (SELECT p.phone_number FROM connections c '\
-                  'JOIN workers w ON c.worker_id = w.id '\
-                  'JOIN phones p ON c.phone_id =p.id '\
-                  'WHERE w.id = $1)'
-    CHECK_PHONE_LIST = 'SELECT EXISTS (SELECT p.id FROM phones p WHERE p.phone_number = $1)'
-    CHECK_CONNECTION = "SELECT EXISTS (SELECT * FROM connections "\
-                        "WHERE phone_id =(SELECT id FROM phones WHERE phone_number = $2) AND worker_id = $1)"
-    REMOVE_PHONE = 'DELETE FROM connections c WHERE c.worker_id=$1 and '\
-                        'c.phone_id=(SELECT id FROM phones p WHERE p.phone_number=$2)'
-    ADD_MAILBOX = 'INSERT INTO workmails (worker_id, mail_id) '\
-                'VALUES ($1, (select id FROM mailbox m WHERE m.mailbox_name=$2))'
-    NEW_MAILBOX = "INSERT INTO mailbox (mailbox_name) VALUES ($1)"
-    GET_MAILBOX = 'SELECT m.mailbox_name FROM workmails wm '\
-                  'JOIN workers w ON wm.worker_id = w.id '\
-                  'JOIN mailbox m ON wm.mail_id =m.id '\
-                  'WHERE w.snils = $1'
-    CHECK_MAILBOX = 'SELECT EXISTS (SELECT m.mailbox_name FROM workmails wm '\
-                  'JOIN workers w ON wm.worker_id = w.id '\
-                  'JOIN mailbox m ON wm.mail_id =m.id '\
-                  'WHERE w.id = $1'
-    CHECK_MAILBOX_LIST = 'SELECT EXISTS (SELECT m.id FROM mailbox m WHERE m.mailbox_name= $1)'
-    REMOVE_MAILBOX = 'DELETE FROM workmails wm WHERE wm.worker_id=$1 and '\
-                        'wm.mail_id=(SELECT id FROM mailbox m WHERE m.mailbox_name=$2)'    
-    ADD_NEW_POSITION = 'INSERT INTO positions (pos_name) VALUES ($1)'
-    JOIN_POSITION = 'INSERT INTO workplaces (worker_id, pos_id, dep_id) ' \
-                    'VALUES ($1, (select id FROM positions p WHERE p.pos_name=$2), '\
-                    '(SELECT id FROM departments d WHERE d.dep_name=$3))'
-    CHECK_IS_POSITION = 'SELECT EXISTS (SELECT * FROM positions p WHERE p.pos_name=$1)'
-    EDIT_POSITION = 'update workplaces wp set date_start=$4, employment=$5 '\
-                    'WHERE wp.worker_id=$1 and '\
-                    'wp.pos_id=(SELECT id FROM positions p WHERE p.pos_name=$2) and '\
-                    'wp.dep_id=(SELECT id FROM departments d WHERE d.dep_name=$3)'
-    LEAVE_POSITION = 'UPDATE workplaces wp set expired=True, date_expire=$4 '\
-                     'WHERE wp.worker_id=$1 and '\
-                     'wp.pos_id=(SELECT id FROM positions p WHERE p.pos_name=$2) and '\
-                     'wp.dep_id=(SELECT id FROM departments d WHERE d.dep_name=$3)'
-    ADD_NEW_DEP = 'INSERT INTO departments (dep_name) VALUES ($1)'
-    GET_ID_DEP = "SELECT id FROM departments WHERE dep_name = $1"
-    CHECK_IS_DEP = 'SELECT EXISTS (SELECT * FROM departments WHERE dep_name LIKE $1)'
-    
-    #Блок работы с сертификатами
-    ADD_NEW_SERT = 'INSERT INTO sertificates (worker_id, center_name, serial_number, date_start, date_finish)' \
-                        'VALUES ($1, $2, $3, $4, $5)'
-    CHECK_SERT = 'SELECT * FROM sertificates s JOIN workers w ON w.id=$1 WHERE s.worker_id=$1'
-    CHECK_SERT_FIN = "SELECT worker_id, center_name, serial_number, DATE_FINISH FROM sertificates "\
-                     "WHERE current_date + interval '30 day' > DATE_FINISH"    
-    PASSED_FLESH = 'UPDATE sertificates SET "presence"=false where worker_id=$1'
-    #Блок работы с пользователями
-    ADD_NEW_USER = 'INSERT INTO users (first_name, last_name, username, user_id, role) VALUES ($1, $2, $3, $4, $5)'
-    CHECK_USER = 'SELECT EXISTS (SELECT * FROM users u WHERE u.user_id=$1 AND u.ban=False)'
-    CHECK_USER_ROLE = 'SELECT role from users u WHERE u.user_id=$1'
-    UPDATE_USER_ROLE = 'UPDATE users u SET "role"=$2 where u.user_id=$1'
-    BAN_USER = 'UPDATE users u SET "ban"=true where u.user_id=$1'
-    UNBAN_USER = 'UPDATE users u SET "ban"=false where u.user_id=$1'
-    CHECK_USER_BAN = 'SELECT ban from users u WHERE u.user_id=$1'
+    #There should be a block of sql queries here, which I deleted for security reasons.
     
     
     async def get_all_workers(self):
@@ -197,12 +74,12 @@ class DBCommands:
                 await DataBase.execute(command, *args, execute=True)
 
     async def read_worker(self, person):
-        #Функция получает лист информации о работнике и формирует несколько списков:
-        #1. person - тот же список, что входит в функцию
-        #2.list_person - список доступов работника
-        #3.list_sert - список сертификатов работника
-        #4.contacts_list - список контактов открытого доступа (телефон, электронная почта)
-        #5.sec_list - список закрытых контактов (учетка в компьютер, участие в почтовых рассылках)
+        #The function receives a sheet of information about the employee and generates several lists:
+        #1. person is the same list that is included in the function
+        #2.list_person - list of employee access rights
+        #3.list_sert - list of employee certificates
+        #4.contacts_list - Open access contact list (phone, email)
+        #5.sec_list - a list of closed contacts (computer registration, participation in mailing lists)
             phone_arg = person["snils"]
             phone_command = self.GET_PHONE
             phone_list = []
@@ -228,12 +105,12 @@ class DBCommands:
             list_person = []
             arg_sert = int(person["id"])
             command_sert = self.CHECK_SERT
-            worker_sert = await DataBase.execute(command_sert, arg_sert, fetch=True)                    #Проверяем сертификаты работника
-            sert_list = []                                                                              #Список сертификатов работника
-            contacts_list = []                                                                          #Список общедоступных контактов работника
-            sec_list = []                                                                               #Список контактов работника, скрытых от обычных пользователей
+            worker_sert = await DataBase.execute(command_sert, arg_sert, fetch=True)                    #Check employee certificates
+            sert_list = []                                                                              #List of employee certificates
+            contacts_list = []                                                                          #List of employee's publicly available contacts
+            sec_list = []                                                                               #Employee's contact list hidden from regular users
             sert_num = 1
-            for sert in worker_sert:                                                                    #Для каждого сертификта формируем отдельную читабельную карточку
+            for sert in worker_sert:                                                                    #Create a separate readable card for each certificate
                 if sert[6]==True:
                     date_start = dt.datetime.strftime(sert[4], '%d-%m-%Y')
                     date_finish = dt.datetime.strftime(sert[5], '%d-%m-%Y')
@@ -259,7 +136,7 @@ class DBCommands:
             
     async def make_answer(self, person, list_person, list_sert, contacts_list, sec_list, phone_list,\
                            mailbox_list, role, position, items_list):
-        #Создание карточки ответа по сотруднику
+        #Creating a response card for an employee
         full_roles = ['admin', 'security', 'superuser']
         result_contacts = ''
         result_sec = ''
@@ -306,7 +183,7 @@ class DBCommands:
         return message
 
     async def add_new_sr(self, name, user_id):
-        #Создание служебной записи
+        #Create a service record
         sr_exists = await DataBase.execute(self.CHECK_SR, name, fetchval=True)
         if not sr_exists:
             await DataBase.execute(self.ADD_NEW_SR, name, execute=True)
@@ -332,7 +209,7 @@ class DBCommands:
         
 
     async def check_worker(self, fullname, user):
-        #Проверка наличия записи о сотруднике по ФИО
+        #Checking for an employee record by fullname
         arg = fullname
         command = self.VIEW_WORKER_FOR_ADDING
         result = await DataBase.execute(command, arg, fetch=True)
@@ -343,7 +220,7 @@ class DBCommands:
         return result[0]
 
     async def view_worker(self, fullname, user, role):
-        #Просмотр карточки работника без ID
+        #Viewing an employee's card without an ID
         arg = f"%{fullname}%"
         view_command = self.VIEW_WORKER
         position_command = self.VIEW_WORKER_POSITIONS
@@ -391,7 +268,7 @@ class DBCommands:
                 await self.view_worker(last_fio[0]["fullname"], user, role)
         
     async def view_ex_worker(self, fullname, user, role):
-        #Просмотр карточки работника без ID
+        #Viewing an employee's card without an ID
         arg = f"%{fullname}%"
         view_command = self.VIEW_WORKER
         position_command = self.VIEW_WORKER_POSITIONS
@@ -406,7 +283,7 @@ class DBCommands:
                 await bot.send_message(chat_id=user, text=message, parse_mode=ParseMode.HTML)
     
     async def get_worker_card(self, id, user):
-        #Просмотр карточки уволенного сотрудника
+        #Viewing a fired employee's card
         arg = id
         command = self.VIEW_WORKER_ON_ID
         worker = await DataBase.execute(command, arg, fetch=True)
@@ -415,7 +292,7 @@ class DBCommands:
                                                         parse_mode=ParseMode.HTML)
 
     async def view_worker_with_id(self, fullname, user, role):
-        #Просмотр карточки работника с ID. Требуется для функций редактирования
+        #View the employee's ID card. Required for editing functions
         arg = f"%{fullname}%"
         view_command = self.VIEW_WORKER
         position_command = self.VIEW_WORKER_POSITIONS
@@ -447,14 +324,14 @@ class DBCommands:
             return False
         
     async def view_worker_for_edition(self, id):
-        #Просмотр карточки работника по ID
+        #Viewing an employee's card by ID
         arg = int(id)
         command = self.VIEW_WORKER_ON_ID
         worker = await DataBase.execute(command, arg, fetch=True)
         return worker[0]
 
     async def get_worker_positions(self, worker_id):
-        #Получение списка рабочих мест сотрудника
+        #Getting a list of employee jobs
         arg = worker_id
         command = self.VIEW_WORKER_POSITIONS_ID
         positions = await DataBase.execute(command, arg, fetch=True)
@@ -465,7 +342,7 @@ class DBCommands:
         command = self.RECOVER_WORKPLACE
         await DataBase.execute(command, arg, execute=True)
     
-#Далее идет блок добавления/удаления информации о наличии доступа к ИС
+#Next comes the block for adding/removing information about access to the IP
     async def add_access_sys(self, sys, id):
         args = (int(id), sys)
         command = self.ADD_IS_ACCESS
@@ -478,9 +355,9 @@ class DBCommands:
         args = (int(id), sys)
         command = self.DELETE_IS_ACCESS
         await DataBase.execute(command, *args, execute=True)
-#Конец блока о доступе к ИС
+#End of the IP access block
 
-#Блок работы с информацией о работнике
+#A block of work with information about an employee
     async def edit_email(self, id, email):
         args = int(id), email
         command = self.EDIT_EMAIL
@@ -566,7 +443,7 @@ class DBCommands:
         return result
 
     async def join_position(self, worker_id, pos_name, dep_name):
-        # Функция добавляет сотруднику должность в подразделении, если таковые существуют
+        # The function adds an employee's position in the department, if any
         existing = 0
         pos_exist = await self.check_position(pos_name)
         dep_exist = await self.check_dep(dep_name)
@@ -582,7 +459,7 @@ class DBCommands:
         return existing
     
     async def leave_position(self, worker_id, pos_name, dep_name):
-        # Функция убирает сотруднику должность в подразделении, если таковые существуют
+       # The function removes an employee's position in the department, if any
         existing = 0
         pos_exist = await self.check_position(pos_name)
         dep_exist = await self.check_dep(dep_name)
@@ -626,7 +503,7 @@ class DBCommands:
         else:
             return False
 
-#Блок функций работы с сертификатами
+#A block of functions for working with certificates
     async def add_new_sert(self, worker_id, center_name, serial_number, date_start, date_finish):
         args = (int(worker_id), center_name, serial_number, date_start, date_finish)
         command = self.ADD_NEW_SERT
@@ -654,7 +531,7 @@ class DBCommands:
         arg = worker_id
         await DataBase.execute(command, arg, execute=True)
 
-#Блок функций работы с пользователями бота
+#A block of functions for working with bot users
     async def add_user(self, first_name, last_name, username, user_id, role):
         command = self.ADD_NEW_USER
         args = (first_name, last_name, username, user_id, role)

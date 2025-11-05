@@ -4,7 +4,7 @@ import asyncio
 import logging
 import asyncpg
 from asyncpg.pool import Pool
-from config import HOST, PG_PSWD, PG_USER
+from config import HOST, PG_PSWD, PG_USER, BASE_NAME
 
 logging.basicConfig(format=u'%(filename)s [LINE:%(lineno)d] #%(levelname)-8s'
                            u'[%(asctime)s]  %(message)s',
@@ -14,26 +14,13 @@ class DataBaseClass:
     def __init__(self) -> None:
         self.pool: Union[Pool, None] = None
 
-    async def create_db():
-        create_db_command = open('create_dbl.sql', 'r').read()
-        logging.info('Connection to db...')
-        conn: asyncpg.Connection = await asyncpg.connect(
-            host=HOST,
-            user=PG_USER,
-            password=PG_PSWD,
-            database='workers'
-        )
-        await conn.execute(create_db_command)
-        logging.info('Table was created')
-        await conn.close()
-
     async def create_pool(self):
         try:
             self.pool = await asyncpg.create_pool(
                 host=HOST,
                 user=PG_USER,
                 password=PG_PSWD,
-                database='workers'
+                database=BASE_NAME
             )
         finally:
             self.pool.close()
@@ -48,7 +35,7 @@ class DataBaseClass:
                 host=HOST,
                 user=PG_USER,
                 password=PG_PSWD,
-                database='workers'
+                database=BASE_NAME
             )
         
         if fetch:
@@ -68,4 +55,4 @@ DataBase = DataBaseClass()
 
 if __name__ == '__main__':
     loop = asyncio.get_event_loop()
-    loop.run_until_complete(DataBaseClass.create_db())
+    loop.run_until_complete(DataBaseClass.create_pool())

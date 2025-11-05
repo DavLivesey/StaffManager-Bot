@@ -1,0 +1,14 @@
+[Unit]
+Description=Matrix Bot Service
+After=network.target
+
+[Service]
+Type=idle
+Restart=always
+RestartSec=3
+User=root
+WorkingDirectory=/home/wsadmin/PSQL_matrix_bot
+ExecStart=/usr/bin/python3.9 /home/wsadmin/PSQL_matrix_bot/app.py
+
+[Install]
+WantedBy=multi-user.target
